@@ -1,0 +1,384 @@
+{
+  "name": "VA-Assessment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "va-assessment",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        320,
+        48
+      ],
+      "id": "38dc3065-f194-4eb4-be25-919cc9983c04",
+      "name": "Webhook",
+      "webhookId": "cf72d8bc-4a68-4262-9ec0-b1860aa805e7"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item   = $input.first();\nconst srcBin = item.binary['data'];\n\nconst fname       = item.json.body?.filename || srcBin.fileName || 'upload.zip';\nconst ext         = fname.split('.').pop().toLowerCase();\nconst correctMime = ext === 'rar' ? 'application/x-rar-compressed' : 'application/zip';\n\nreturn {\n  json: { filename: fname },\n  binary: {\n    data: {\n      data:     srcBin.data,\n      mimeType: correctMime,\n      fileName: fname,\n      fileSize: srcBin.fileSize,\n      fileExtension: ext,\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        48
+      ],
+      "id": "7736f667-29d0-474f-88ca-c62be0e2dfec",
+      "name": "Fix Mime Type"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.compression",
+      "typeVersion": 1.1,
+      "position": [
+        768,
+        48
+      ],
+      "id": "5f85a86b-785f-426d-a147-23bdc8f65f52",
+      "name": "Compression"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "$binary",
+        "include": "allOtherFields",
+        "options": {
+          "includeBinary": true
+        }
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        992,
+        48
+      ],
+      "id": "97d5bec8-150f-4664-a35b-99a3a90af1fa",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "filter-ext-001",
+              "leftValue": "={{ $binary[Object.keys($binary)[0]].fileExtension }}",
+              "rightValue": "^(html|css|py|js|php|json|ts|tsx|jsx|rb|java|go|cs|cpp|c|sh|env|yml|yaml|xml|sql|vue|svelte|kt|swift|rs)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1216,
+        48
+      ],
+      "id": "d3222fac-dd82-4ae3-ad56-6e3e8072dc0a",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "={{ Object.keys($binary)[0] }}",
+        "destinationKey": "fileContent",
+        "options": {
+          "encoding": "utf8",
+          "keepSource": "json"
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1664,
+        48
+      ],
+      "id": "2c298503-4ebe-436c-983a-e424ea29e46b",
+      "name": "Extract from File",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1984,
+        272
+      ],
+      "id": "abcd4f7d-a932-4381-aebb-68bb9db55e38",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "FgtvIj8cJZczWwR5",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a professional application security analyst.\nAnalyze this source code file for security vulnerabilities.\n\nFilename: {{ $json.currentFileName }}\n\nFile content:\n{{ $json.fileContent }}\n\nRespond ONLY with a valid JSON array — no markdown fences, no text outside the JSON.\n\n[\n  {\n    \"name\": \"Short vulnerability name\",\n    \"severity\": \"critical|high|medium|low\",\n    \"file\": \"{{ $json.currentFileName }}:LineXX\",\n    \"description\": \"What the vulnerability is and its impact.\",\n    \"recommendation\": \"Concrete steps to fix it.\"\n  }\n]\n\nReplace LineXX with the actual line number where the issue exists.\nUse {{ $json.currentFileName }} as the file value in every finding — do not change it.\nIf no vulnerabilities found return exactly: []\nReturn ONLY the JSON array.",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        1888,
+        48
+      ],
+      "id": "4d4c3e45-5c0a-4c34-ab9c-82d09985998b",
+      "name": "Basic LLM Chain",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "analysys",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2496,
+        48
+      ],
+      "id": "8f766f74-10a4-4861-9a16-76e5cd16e502",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.all();\nconst analysys   = inputItems[0].json.analysys || [];\nconst filename   = $('Fix Mime Type').first().json.filename\n                || $('Webhook').first().json.body?.filename\n                || 'uploaded_archive.zip';\n\nlet allFindings = [];\nlet idCounter   = 1;\nlet errors      = [];\n\nfor (const item of analysys) {\n  // ── Handle items that came through the error handler ─────\n  if (item.skipped === true) {\n    errors.push({\n      file:    item.currentFileName || filename,\n      message: item.skipMessage     || 'Skipped due to API error'\n    });\n    continue;\n  }\n\n  const rawText  = item.text || item.output || item.response || '';\n  const itemFile = item.currentFileName || '';\n\n  // ── Detect rate limit / API error text ───────────────────\n  const lowerRaw = rawText.toLowerCase();\n  if (\n    lowerRaw.includes('too many requests') ||\n    lowerRaw.includes('rate limit')        ||\n    lowerRaw.includes('service is receiving') ||\n    lowerRaw.includes('503')               ||\n    lowerRaw.includes('429')\n  ) {\n    errors.push({\n      file:    itemFile || filename,\n      message: 'Groq rate limit reached for this file. Re-run to analyze.'\n    });\n    continue;\n  }\n\n  // ── Skip empty responses ──────────────────────────────────\n  if (!rawText.trim()) {\n    errors.push({\n      file:    itemFile || filename,\n      message: 'No response received from LLM for this file.'\n    });\n    continue;\n  }\n\n  const cleaned = rawText\n    .replace(/```json\\s*/gi, '')\n    .replace(/```\\s*/g, '')\n    .trim();\n\n  try {\n    const parsed = JSON.parse(cleaned);\n    if (Array.isArray(parsed)) {\n      for (const f of parsed) {\n        const resolvedFile = (!f.file || f.file === 'unknown' || f.file.startsWith('unknown'))\n          ? (itemFile || filename)\n          : f.file;\n        allFindings.push({\n          id:             idCounter++,\n          name:           f.name           || 'Unknown Issue',\n          severity:       (f.severity      || 'medium').toLowerCase(),\n          file:           resolvedFile,\n          description:    f.description    || '',\n          recommendation: f.recommendation || ''\n        });\n      }\n    }\n  } catch (e) {\n    const lines = rawText.split('\\n').filter(l => l.trim().length > 10);\n    for (const line of lines) {\n      const lower = line.toLowerCase();\n      if (lower.includes('vulnerabilit') || lower.includes('injection') ||\n          lower.includes('insecure')     || lower.includes('hardcoded') ||\n          lower.includes('exposure')     || lower.includes('missing')   ||\n          lower.includes('risk')         || lower.includes('issue')) {\n        let sev = 'medium';\n        if (lower.includes('critical'))   sev = 'critical';\n        else if (lower.includes(' high')) sev = 'high';\n        else if (lower.includes(' low'))  sev = 'low';\n        allFindings.push({\n          id:             idCounter++,\n          name:           line.replace(/^[-*•\\d.\\s]+/, '').substring(0, 90).trim(),\n          severity:       sev,\n          file:           itemFile || filename,\n          description:    line.trim(),\n          recommendation: 'Review and remediate following security best practices.'\n        });\n      }\n    }\n  }\n}\n\nconst critical = allFindings.filter(f => f.severity === 'critical').length;\nconst high     = allFindings.filter(f => f.severity === 'high').length;\nconst medium   = allFindings.filter(f => f.severity === 'medium').length;\nconst low      = allFindings.filter(f => f.severity === 'low').length;\nconst total    = allFindings.length;\n\nlet score = 100;\nscore -= critical * 18;\nscore -= high     * 9;\nscore -= medium   * 4;\nscore -= low      * 1;\nscore  = Math.max(0, Math.min(100, score));\n\nreturn [{\n  json: {\n    filename,\n    scannedAt:  new Date().toISOString(),\n    score,\n    summary:    { critical, high, medium, low, total },\n    findings:   allFindings,\n    errors:     errors,\n    hasErrors:  errors.length > 0\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2720,
+        48
+      ],
+      "id": "dc7c8571-6174-4b7a-9bc1-8105200e40fd",
+      "name": "Build Report JSON"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2944,
+        48
+      ],
+      "id": "ee355bc7-e89c-4236-9d21-65747fd263b5",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const binKey = Object.keys(item.binary || {})[0];\n  if (!binKey) return { json: { ...item.json, currentFileName: 'unknown' } };\n  \n  const fname = item.binary[binKey].fileName || binKey || 'unknown';\n  \n  return {\n    json: {\n      ...item.json,\n      currentFileName: fname\n    },\n    binary: item.binary\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        48
+      ],
+      "id": "9839ca00-d573-4592-aef4-bb1bc6ab9c95",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\n\n// If the LLM call errored, n8n puts error info in the item\nconst text = item.json.text || item.json.output || item.json.response || '';\nconst err  = item.json.error || item.json.message || '';\nconst fileName = item.json.currentFileName || 'unknown';\n\n// Check if it's a rate limit error\nconst combined = (text + err).toLowerCase();\nconst isRateLimit =\n  combined.includes('too many requests') ||\n  combined.includes('rate limit') ||\n  combined.includes('service is receiving') ||\n  combined.includes('429');\n\nif (isRateLimit) {\n  // Return a safe placeholder so Aggregate still collects it\n  return [{\n    json: {\n      text: '[]',                    // empty findings array as string\n      currentFileName: fileName,\n      skipped: true,\n      skipReason: 'rate_limit',\n      skipMessage: text || err\n    }\n  }];\n}\n\n// Not an error — pass through normally\nreturn [{ json: item.json }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        48
+      ],
+      "id": "526ccff7-c2a7-454c-a63c-e1745bf61ada",
+      "name": "Handle LLM Error"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fix Mime Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix Mime Type": {
+      "main": [
+        [
+          {
+            "node": "Compression",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compression": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Handle LLM Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Build Report JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report JSON": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle LLM Error": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "e35615e8-19d7-40de-a151-5fa75b253dba",
+  "meta": {
+    "instanceId": "42235ccff724187f4a615570f3a5099dae15a3d1cd970c69614b5d8d6d4ca642"
+  },
+  "id": "arjvlHh8Xjav9GpP",
+  "tags": []
+}
